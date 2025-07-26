@@ -41,9 +41,9 @@ ESPNOW_Dev2ConData deviceData; // デバイス→コントローラのデータ�
 static LGFX screen;
 static LGFX_Sprite canvas(&screen);
 
-DFPlayerMini_Fast soundModule; // Serial2で接続
+DFPlayerMini_Fast soundModule_; // Serial2で接続
 bool soundModuleOnline_;
-CircularBuffer<int, 10> soundCommandBuffer; // 停止と再生だけ制御、1=stop、2=play、要素数10はとくに根拠なく決定、あふれた命令は最古のものから破棄されるだけなので要素数を超えても致命には至らない
+CircularBuffer<int, 10> soundCommandBuffer_; // 停止と再生だけ制御、1=stop、2=play、要素数10はとくに根拠なく決定、あふれた命令は最古のものから破棄されるだけなので要素数を超えても致命には至らない
 
 InputManager bigButton(SWITCH_INPUT_PIN);
 
@@ -68,33 +68,33 @@ typedef struct SoundInfo_
   uint8_t vol;
 } SoundInfo;
 
-const int scoreStrLen = 10;
-char scoreStr[scoreStrLen];
-const int statusStrLen = 10;
-char statusStr[statusStrLen];
-const int decodeStrLen = 100;
-char decodeStr[decodeStrLen];
-const int messageStrLen = 100;
-char messageStr[messageStrLen];
+const int scoreStrLen_ = 10;
+char scoreStr_[scoreStrLen_];
+const int statusStrLen_ = 10;
+char statusStr_[statusStrLen_];
+const int decodeStrLen_ = 100;
+char decodeStr_[decodeStrLen_];
+const int messageStrLen_ = 100;
+char messageStr_[messageStrLen_];
 
-hw_timer_t* timer = nullptr;
-uint32_t timerCount = 0;
+hw_timer_t* timer_ = nullptr;
+uint32_t timerCount_ = 0;
 
-SoundInfo soundInfo;
+SoundInfo soundInfo_;
 
 bool sendQueue = false;
 bool drawQueue = true; // 描画キューは最初にtrue
 bool inputCheckQueue = false;
 bool soundQueue = false;
-bool serialOutQueue = false;
 bool heartBeatQueue_ = false;
 bool popProcessQueue_ = false;
 
-int score = 0;
+uint16_t score_ = 0;
+bool detailView_ = true;
 
-uint8_t colorR = 0;
-uint8_t colorG = 0;
-uint8_t colorB = 0;
+uint8_t colorR_ = 0;
+uint8_t colorG_ = 0;
+uint8_t colorB_ = 0;
 
 uint16_t heartBeat_ = 0;
 
@@ -114,10 +114,10 @@ void setup() {
   Serial.begin(115200);
   Serial.println(espnow.GetMacAddrChar());
 
-  snprintf(scoreStr, sizeof(scoreStr), "%d", score);
-  statusStr[0] = '\0';
-  decodeStr[0] = '\0';
-  messageStr[0] = '\0';
+  snprintf(scoreStr_, sizeof(scoreStr_), "%d", score_);
+  statusStr_[0] = '\0';
+  decodeStr_[0] = '\0';
+  messageStr_[0] = '\0';
 
   // EPSNow関連
   espnow.Initialize(OnDataReceived, OnDataSent);  // 引数は受信用コールバック関数、送信用コールバック関数の順
@@ -128,7 +128,7 @@ void setup() {
   // DFPlayerMini関連
   pinMode(SOUND_BUSY_PIN, INPUT);
   Serial2.begin(9600); // DFPlayerMiniのデフォルトボーレートは9600bps
-  if (!soundModule.begin(Serial2, false))
+  if (!soundModule_.begin(Serial2, false))
   {
     // ライブラリのドキュメントを読む限り、beginは常にtrueを返しそう
     // すなわちこちらが呼ばれることはなさそう
@@ -144,10 +144,10 @@ void setup() {
   pinMode(SWITCH_INPUT_PIN, INPUT_PULLUP);
 
   // タイマー関連
-  timer = timerBegin(0, getApbFrequency() / 1000000, true); // 1usでカウントアップ
-  timerAttachInterrupt(timer, &onTimer, true);
-  timerAlarmWrite(timer, 1000, true);  // 1000us=1msごとにonTimer関数が呼ばれる
-  timerAlarmEnable(timer);
+  timer_ = timerBegin(0, getApbFrequency() / 1000000, true); // 1usでカウントアップ
+  timerAttachInterrupt(timer_, &onTimer, true);
+  timerAlarmWrite(timer_, 1000, true);  // 1000us=1msごとにonTimer関数が呼ばれる
+  timerAlarmEnable(timer_);
 }
 
 void loop() {
@@ -182,13 +182,6 @@ void loop() {
     PopProcess();  // DFPlayerによる再生・停止キューはここで処理
   }
 
-  if(serialOutQueue)
-  {
-    serialOutQueue = false;
-    snprintf(debugStr, sizeof(debugStr), "%d %d %d", controllerData.led[0],  controllerData.led[1],  controllerData.led[2]);
-    Serial.println(debugStr);
-  }
-
   if(drawQueue)
   {
     drawQueue = false;
@@ -209,38 +202,40 @@ void OnDataReceived(const uint8_t* mac_addr, const uint8_t* data, int data_len)
 
   if(controllerData.updateFlag == SOUND_UPDATE) // 本当はビット演算の判定にしたいが、今はやっつけ
   {
-    soundInfo.folderNo = controllerData.soundFolderNo;
-    soundInfo.fileNo = controllerData.soundFileNo;
-    soundInfo.vol = controllerData.soundVol;
+    soundInfo_.folderNo = controllerData.soundFolderNo;
+    soundInfo_.fileNo = controllerData.soundFileNo;
+    soundInfo_.vol = controllerData.soundVol;
     soundQueue = true;
 
-    snprintf(decodeStr, sizeof(decodeStr), "Sound play, folder:%d, file:%d, vol:%d at %d", soundInfo.folderNo, soundInfo.fileNo, soundInfo.vol, heartBeat_);
+    snprintf(decodeStr_, sizeof(decodeStr_), "Sound play, folder:%d, file:%d, vol:%d at %d", soundInfo_.folderNo, soundInfo_.fileNo, soundInfo_.vol, heartBeat_);
     drawQueue = true;
   }
 
   if(controllerData.updateFlag == COLOR_UPDATE)
   {
-    colorR = controllerData.led[0];
-    colorG = controllerData.led[1];
-    colorB = controllerData.led[2];
+    colorR_ = controllerData.led[0];
+    colorG_ = controllerData.led[1];
+    colorB_ = controllerData.led[2];
 
-    snprintf(decodeStr, sizeof(decodeStr), "Color upd. r:%d, g:%d, b:%d at %d", colorR, colorG, colorB, heartBeat_);
+    snprintf(decodeStr_, sizeof(decodeStr_), "Color upd. r:%d, g:%d, b:%d at %d", colorR_, colorG_, colorB_, heartBeat_);
     drawQueue = true;
   }
 
-  snprintf(messageStr, sizeof(messageStr), "Received %d", heartBeat_);
+  snprintf(messageStr_, sizeof(messageStr_), "Received %d", heartBeat_);
   drawQueue = true;
 }
 
 void InputCheck()
 {
+  M5.update(); // 内蔵ボタンもデバッグ用に利用
   bigButton.CheckInput();
+
   if(bigButton.GetKeyDown())
   {
     deviceData.id = espnow.ID();
     deviceData.sw = 0;
-    strncpy(statusStr, "Pressed", sizeof(statusStr));
-    score++;
+    strncpy(statusStr_, "Pressed", sizeof(statusStr_));
+    score_++;
     sendQueue = true;
     drawQueue = true;
   }
@@ -248,54 +243,74 @@ void InputCheck()
   {
     deviceData.id = espnow.ID();
     deviceData.sw = 1;
-    statusStr[0] = '\0';
+    statusStr_[0] = '\0';
     sendQueue = true;
     drawQueue = true;
   }
+
+  if(M5.BtnA.wasPressed())
+  {
+    detailView_ = !detailView_;
+    drawQueue = true;
+  }
+
+  if(M5.BtnB.wasPressed())
+  {
+    score_ = 0;
+    drawQueue = true;
+  }
+
   bigButton.Update();
 }
 
 void Draw()
 {
-  canvas.fillScreen(canvas.color888(colorR, colorG, colorB));
+  canvas.fillScreen(TFT_BLACK);
   canvas.setTextColor(TFT_WHITE);
 
   // スコア表示
   canvas.setTextColor(TFT_WHITE);
   canvas.setFont(&Font7); // 幅32高さ48
   canvas.setTextSize(1);  // 倍率1
-  snprintf(scoreStr, sizeof(scoreStr), "%d", score);
-  int xOffset = M5.Lcd.width() - canvas.textWidth(scoreStr); // 右寄せ
+  snprintf(scoreStr_, sizeof(scoreStr_), "%d", score_);
+  int xOffset = M5.Lcd.width() - canvas.textWidth(scoreStr_); // 右寄せ
   canvas.setCursor(xOffset, 6, &Font7);
-  canvas.print(scoreStr);
+  canvas.print(scoreStr_);
 
   canvas.drawLine(0, 60, 320, 60, TFT_WHITE);
 
   // ヒット表示 -> ボタンを押している表示
+  canvas.fillRect(0, 61, 320, 120, canvas.color888(colorR_, colorG_, colorB_)); // 内部で16ビットカラーに変換されている
   canvas.setTextColor(TFT_WHITE);
   canvas.setFont(&Font4); // 幅14高さ26
   canvas.setTextSize(3);  // 倍率3
-  xOffset = M5.Lcd.width() / 2 - canvas.textWidth(statusStr) / 2; // センタリング
+  xOffset = M5.Lcd.width() / 2 - canvas.textWidth(statusStr_) / 2; // センタリング
   canvas.setCursor(xOffset, 100, &Font4);
-  canvas.print(statusStr);
+  canvas.print(statusStr_);
 
   canvas.drawLine(0, 180, 320, 180, TFT_WHITE);
 
   // メッセージ表示
-  canvas.setTextColor(TFT_WHITE);
-  canvas.setFont(&Font4); // 幅14高さ26
-  canvas.setTextSize(1);  // 倍率1
-  xOffset = 0;
-  canvas.setCursor(xOffset, 200, &Font4);
-  canvas.print(messageStr);
+  if(detailView_)
+  {
+    canvas.setTextColor(TFT_WHITE);
+    canvas.setFont(&Font4); // 幅14高さ26
+    canvas.setTextSize(1);  // 倍率1
+    xOffset = 0;
+    canvas.setCursor(xOffset, 200, &Font4);
+    canvas.print(messageStr_);
+  }
 
   // デコードした命令を表示、ヒット表示の場所に表示
-  canvas.setTextColor(TFT_WHITE);
-  canvas.setFont(&Font0); // 幅6高さ8
-  canvas.setTextSize(1);  // 倍率1
-  xOffset = 0;
-  canvas.setCursor(xOffset, 70, &Font0);
-  canvas.print(decodeStr);
+  if(detailView_)
+  {
+    canvas.setTextColor(TFT_WHITE);
+    canvas.setFont(&Font0); // 幅6高さ8
+    canvas.setTextSize(1);  // 倍率1
+    xOffset = 0;
+    canvas.setCursor(xOffset, 70, &Font0);
+    canvas.print(decodeStr_);
+  }
 
   // デバイス番号表示
   canvas.setTextColor(TFT_WHITE);
@@ -305,8 +320,11 @@ void Draw()
   canvas.printf("Grp.%d dev.%d", DEVICE_GROUP ,DEVICE_NUMBER);
 
   // MAC ADDRESS表示
-  canvas.setCursor(0, 0, &Font0);
-  canvas.printf(espnow.GetMacAddrChar());
+  if(detailView_)
+  {
+    canvas.setCursor(0, 0, &Font0);
+    canvas.printf(espnow.GetMacAddrChar());
+  }
 
   // DFPlayerMini状態表示
   canvas.setCursor(100, 232, &Font0);
@@ -331,16 +349,16 @@ void PlaySound()
   if(soundBusyPin == LOW)
   {
     // 現在再生中の音は停止
-    result = soundCommandBuffer.push(SOUND_STOP_COMMAND);
+    result = soundCommandBuffer_.push(SOUND_STOP_COMMAND);
     if(!result)
       Serial.println("************ buffer full");
   }
 
-  result = soundCommandBuffer.push(SOUND_VOLUME_COMMAND + soundInfo.vol);
+  result = soundCommandBuffer_.push(SOUND_VOLUME_COMMAND + soundInfo_.vol);
   if(!result)
     Serial.println("************ buffer full");
 
-  result = soundCommandBuffer.push(SOUND_PLAY_COMMAND);
+  result = soundCommandBuffer_.push(SOUND_PLAY_COMMAND);
   if(!result)
     Serial.println("************ buffer full");
 
@@ -355,26 +373,26 @@ void HeartBeatProcess()
 void PopProcess()
 {
   // DFPlayerによる再生・停止キューはここで処理
-  if(!soundCommandBuffer.isEmpty())
+  if(!soundCommandBuffer_.isEmpty())
   {
-    int cmd = soundCommandBuffer.shift();
+    int cmd = soundCommandBuffer_.shift();
     Serial.printf("cmd:%d\r\n", cmd);
     switch(cmd)
     {
       case 1:
-        soundModule.stop();
+        soundModule_.stop();
         Serial.println("  stop.");
         break;
       case 2:
-        soundModule.playFolder(soundInfo.folderNo, soundInfo.fileNo);
+        soundModule_.playFolder(soundInfo_.folderNo, soundInfo_.fileNo);
         Serial.println("  play.\n");
         break;
       default:
         // ボリューム命令
         if(cmd >= 0 && cmd <= 330)
         {
-          soundModule.volume(cmd - SOUND_VOLUME_COMMAND);
-          Serial.printf("  vol.%d\r\n", soundInfo.vol);
+          soundModule_.volume(cmd - SOUND_VOLUME_COMMAND);
+          Serial.printf("  vol.%d\r\n", soundInfo_.vol);
         }
         break;
     }
@@ -383,24 +401,24 @@ void PopProcess()
 
 void IRAM_ATTR onTimer()
 {
-  if(timerCount % INPUT_CHECK_TIMING == 0)
+  if(timerCount_ % INPUT_CHECK_TIMING == 0)
   {
     inputCheckQueue = true;
   }
 
-  if(timerCount % POP_PROCESS_TIMING == 0)
+  if(timerCount_ % POP_PROCESS_TIMING == 0)
   {
     popProcessQueue_ = true;
   }
 
-  if(timerCount % HEART_BEAT_TIMING == 0)
+  if(timerCount_ % HEART_BEAT_TIMING == 0)
   {
     heartBeatQueue_ = true;
   }
 
-  timerCount++;
-  if(timerCount == TIMER_RESET_TIMING) // 60000で1分、3600000で1時間
+  timerCount_++;
+  if(timerCount_ == TIMER_RESET_TIMING) // 60000で1分、3600000で1時間
   {
-    timerCount = 0;
+    timerCount_ = 0;
   }
 }
