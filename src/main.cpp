@@ -76,6 +76,8 @@ const int decodeStrLen_ = 100;
 char decodeStr_[decodeStrLen_];
 const int messageStrLen_ = 100;
 char messageStr_[messageStrLen_];
+const int resultStrLen_ = 10;
+char resultStr_[resultStrLen_];
 
 hw_timer_t* timer_ = nullptr;
 uint32_t timerCount_ = 0;
@@ -95,6 +97,8 @@ bool detailView_ = true;
 uint8_t colorR_ = 0;
 uint8_t colorG_ = 0;
 uint8_t colorB_ = 0;
+
+uint8_t result_ = 0;
 
 uint16_t heartBeat_ = 0;
 
@@ -118,6 +122,7 @@ void setup() {
   statusStr_[0] = '\0';
   decodeStr_[0] = '\0';
   messageStr_[0] = '\0';
+  resultStr_[0] = '\0';
 
   // EPSNow関連
   espnow.Initialize(OnDataReceived, OnDataSent);  // 引数は受信用コールバック関数、送信用コールバック関数の順
@@ -217,7 +222,9 @@ void OnDataReceived(const uint8_t* mac_addr, const uint8_t* data, int data_len)
     colorG_ = controllerData.led[1];
     colorB_ = controllerData.led[2];
 
-    snprintf(decodeStr_, sizeof(decodeStr_), "Color upd. r:%d, g:%d, b:%d at %d", colorR_, colorG_, colorB_, heartBeat_);
+    result_ = controllerData.result;
+
+    snprintf(decodeStr_, sizeof(decodeStr_), "Color upd. r:%d, g:%d, b:%d, res.:%d at %d", colorR_, colorG_, colorB_, result_, heartBeat_);
     drawQueue = true;
   }
 
@@ -283,10 +290,34 @@ void Draw()
   canvas.fillRect(0, 61, 320, 120, canvas.color888(colorR_, colorG_, colorB_)); // 内部で16ビットカラーに変換されている
   canvas.setTextColor(TFT_WHITE);
   canvas.setFont(&Font4); // 幅14高さ26
-  canvas.setTextSize(3);  // 倍率3
-  xOffset = M5.Lcd.width() / 2 - canvas.textWidth(statusStr_) / 2; // センタリング
-  canvas.setCursor(xOffset, 100, &Font4);
+  //canvas.setTextSize(3);  // 倍率3
+  canvas.setTextSize(2);  // 倍率3
+  //xOffset = M5.Lcd.width() / 2 - canvas.textWidth(statusStr_) / 2; // センタリング
+  xOffset = 0;
+  //canvas.setCursor(xOffset, 100, &Font4);
+  canvas.setCursor(xOffset, 9, &Font4);
   canvas.print(statusStr_);
+
+  // 結果表示
+  switch (result_)
+  {
+  case 1:
+    strcpy(resultStr_, "Hit!");
+    break;
+  case 2:
+    strcpy(resultStr_, "Miss!");
+    break;
+  default:
+    resultStr_[0] = '\0';
+    break;
+  }
+  canvas.fillRect(0, 61, 320, 120, canvas.color888(colorR_, colorG_, colorB_)); // 内部で16ビットカラーに変換されている
+  canvas.setTextColor(TFT_WHITE);
+  canvas.setFont(&Font4); // 幅14高さ26
+  canvas.setTextSize(3);  // 倍率3
+  xOffset = M5.Lcd.width() / 2 - canvas.textWidth(resultStr_) / 2; // センタリング
+  canvas.setCursor(xOffset, 100, &Font4);
+  canvas.print(resultStr_);
 
   canvas.drawLine(0, 180, 320, 180, TFT_WHITE);
 
