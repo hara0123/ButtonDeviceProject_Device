@@ -56,6 +56,11 @@ void PlaySound();
 void HeartBeatProcess();
 void PopProcess();
 
+void DrawColorOnly();
+void DrawHitOrMiss(bool mode); // trueでHIT表示
+void DrawQMark();
+void DrawBlank();
+
 void OnDataReceived(const uint8_t* mac_addr, const uint8_t* data, int data_len);
 void OnDataSent(const uint8_t *mac_addr, esp_now_send_status_t status);
 void IRAM_ATTR onTimer();
@@ -92,7 +97,7 @@ bool heartBeatQueue_ = false;
 bool popProcessQueue_ = false;
 
 uint16_t score_ = 0;
-bool detailView_ = true;
+bool detailView_ = false; // デフォルトは詳細表示なし
 
 uint8_t colorR_ = 0;
 uint8_t colorG_ = 0;
@@ -275,51 +280,54 @@ void Draw()
   canvas.fillScreen(TFT_BLACK);
   canvas.setTextColor(TFT_WHITE);
 
-  // スコア表示
-  canvas.setTextColor(TFT_WHITE);
-  canvas.setFont(&Font7); // 幅32高さ48
-  canvas.setTextSize(1);  // 倍率1
-  snprintf(scoreStr_, sizeof(scoreStr_), "%d", score_);
-  int xOffset = M5.Lcd.width() - canvas.textWidth(scoreStr_); // 右寄せ
-  canvas.setCursor(xOffset, 6, &Font7);
-  canvas.print(scoreStr_);
+  int xOffset;
 
-  canvas.drawLine(0, 60, 320, 60, TFT_WHITE);
-
-  // ヒット表示 -> ボタンを押している表示
-  canvas.fillRect(0, 61, 320, 120, canvas.color888(colorR_, colorG_, colorB_)); // 内部で16ビットカラーに変換されている
-  canvas.setTextColor(TFT_WHITE);
-  canvas.setFont(&Font4); // 幅14高さ26
-  //canvas.setTextSize(3);  // 倍率3
-  canvas.setTextSize(2);  // 倍率3
-  //xOffset = M5.Lcd.width() / 2 - canvas.textWidth(statusStr_) / 2; // センタリング
-  xOffset = 0;
-  //canvas.setCursor(xOffset, 100, &Font4);
-  canvas.setCursor(xOffset, 9, &Font4);
-  canvas.print(statusStr_);
-
-  // 結果表示
+  // 画面選択
   switch (result_)
   {
+  case 0:
+    // M5ScreenShow.ColorOnly
+    DrawColorOnly();
+    break;
   case 1:
-    strcpy(resultStr_, "Hit!");
+    // M5ScreenShow.Hit
+    DrawHitOrMiss(true); // trueでHIT表示
     break;
   case 2:
-    strcpy(resultStr_, "Miss!");
+    // M5ScreenShow.Miss
+    DrawHitOrMiss(false); // falseでMiss表示
+    break;
+  case 3:
+    // M5ScreenShow.QMark
+    DrawQMark();
+    break;
+  case 4:
+    // M5ScreenShow.Blank
+    DrawBlank();
     break;
   default:
-    resultStr_[0] = '\0';
+    // M5ScreenShow.ColorOnlyと同じ
+    DrawColorOnly();
     break;
   }
-  canvas.fillRect(0, 61, 320, 120, canvas.color888(colorR_, colorG_, colorB_)); // 内部で16ビットカラーに変換されている
-  canvas.setTextColor(TFT_WHITE);
-  canvas.setFont(&Font4); // 幅14高さ26
-  canvas.setTextSize(3);  // 倍率3
-  xOffset = M5.Lcd.width() / 2 - canvas.textWidth(resultStr_) / 2; // センタリング
-  canvas.setCursor(xOffset, 100, &Font4);
-  canvas.print(resultStr_);
 
-  canvas.drawLine(0, 180, 320, 180, TFT_WHITE);
+  // ただ線を引く
+  if(detailView_)
+  {
+    canvas.drawLine(0, 60, 320, 60, TFT_WHITE);
+    canvas.drawLine(0, 180, 320, 180, TFT_WHITE);
+  }
+
+  // Pressed表示 -> ボタンを押している表示
+  if(detailView_)
+  {
+    canvas.setTextColor(TFT_WHITE);
+    canvas.setFont(&Font4); // 幅14高さ26
+    canvas.setTextSize(2);  // 倍率2
+    xOffset = 0;
+    canvas.setCursor(xOffset, 9, &Font4);
+    canvas.print(statusStr_);
+  }
 
   // メッセージ表示
   if(detailView_)
@@ -344,11 +352,14 @@ void Draw()
   }
 
   // デバイス番号表示
-  canvas.setTextColor(TFT_WHITE);
-  canvas.setFont(&Font0); // 幅6高さ8
-  canvas.setTextSize(1);  // 倍率1
-  canvas.setCursor(0, 232, &Font0);
-  canvas.printf("Grp.%d dev.%d", DEVICE_GROUP ,DEVICE_NUMBER);
+  if(detailView_)
+  {
+    canvas.setTextColor(TFT_WHITE);
+    canvas.setFont(&Font0); // 幅6高さ8
+    canvas.setTextSize(1);  // 倍率1
+    canvas.setCursor(0, 232, &Font0);
+    canvas.printf("Grp.%d dev.%d", DEVICE_GROUP ,DEVICE_NUMBER);
+  }
 
   // MAC ADDRESS表示
   if(detailView_)
@@ -357,19 +368,56 @@ void Draw()
     canvas.printf(espnow.GetMacAddrChar());
   }
 
-  // DFPlayerMini状態表示
-  canvas.setCursor(100, 232, &Font0);
-  if(soundModuleOnline_)
-    canvas.printf("SND.MOD.:Online");
-  else
-    canvas.printf("SND.MOD.:Offline");
-
   // ハートビート表示
+  if(detailView_)
+  {
+    canvas.setTextColor(TFT_WHITE);
+    canvas.setFont(&Font0); // 幅6高さ8
+    canvas.setTextSize(1);  // 倍率1
+    canvas.setCursor(290, 232, &Font0);
+    canvas.printf("%5d", heartBeat_);
+  }
+}
+
+void DrawColorOnly()
+{
+  canvas.fillRect(0, 0, 320, 240, canvas.color888(colorR_, colorG_, colorB_)); // 内部で16ビットカラーに変換されている
+}
+
+void DrawHitOrMiss(bool mode)
+{
+  if(mode)
+    strcpy(resultStr_, "Hit!");
+  else
+    strcpy(resultStr_, "Miss!");
+
+  canvas.fillRect(0, 0, 320, 240, canvas.color888(colorR_, colorG_, colorB_)); // 内部で16ビットカラーに変換されている
+
   canvas.setTextColor(TFT_WHITE);
-  canvas.setFont(&Font0); // 幅6高さ8
-  canvas.setTextSize(1);  // 倍率1
-  canvas.setCursor(290, 232, &Font0);
-  canvas.printf("%5d", heartBeat_);
+  canvas.setFont(&Font4); // 幅14高さ26
+  canvas.setTextSize(3);  // 倍率3
+  int xOffset = M5.Lcd.width() / 2 - canvas.textWidth(resultStr_) / 2; // センタリング
+  canvas.setCursor(xOffset, 100, &Font4);
+  canvas.print(resultStr_);
+}
+
+void DrawQMark()
+{
+  strcpy(resultStr_, "?");
+
+  canvas.fillRect(0, 0, 320, 240, canvas.color888(colorR_, colorG_, colorB_)); // 内部で16ビットカラーに変換されている
+
+  canvas.setTextColor(TFT_WHITE);
+  canvas.setFont(&Font4); // 幅14高さ26
+  canvas.setTextSize(8);  // 倍率8
+  int xOffset = M5.Lcd.width() / 2 - canvas.textWidth(resultStr_) / 2; // センタリング
+  canvas.setCursor(xOffset, 40, &Font4);
+  canvas.print(resultStr_);
+}
+
+void DrawBlank()
+{
+  canvas.fillRect(0, 0, 320, 240, canvas.color888(0, 0, 0)); // 色は無視して黒
 }
 
 void PlaySound()
@@ -392,7 +440,6 @@ void PlaySound()
   result = soundCommandBuffer_.push(SOUND_PLAY_COMMAND);
   if(!result)
     Serial.println("************ buffer full");
-
 }
 
 void HeartBeatProcess()
