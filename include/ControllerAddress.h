@@ -1,3 +1,3 @@
 #include <Arduino.h>
 
-uint8_t controllerAddress[] = { 0xa0,0xdd,0x6c,0x67,0xbd,0x6c };
+uint8_t controllerAddress[] = CONTROLLER_MAC_ADDR;
