@@ -210,6 +210,8 @@ void OnDataReceived(const uint8_t* mac_addr, const uint8_t* data, int data_len)
   // 受信時の処理
   memcpy(&controllerData, data, data_len);
 
+  snprintf(decodeStr_, sizeof(decodeStr_), "zzz");
+
   if(controllerData.updateFlag == SOUND_UPDATE) // 本当はビット演算の判定にしたいが、今はやっつけ
   {
     soundInfo_.folderNo = controllerData.soundFolderNo;
@@ -233,7 +235,8 @@ void OnDataReceived(const uint8_t* mac_addr, const uint8_t* data, int data_len)
     drawQueue = true;
   }
 
-  snprintf(messageStr_, sizeof(messageStr_), "Received %d", heartBeat_);
+  //snprintf(messageStr_, sizeof(messageStr_), "Received %d", heartBeat_);
+  snprintf(messageStr_, sizeof(messageStr_), "Received %d, %s", heartBeat_, decodeStr_);
   drawQueue = true;
 }
 
